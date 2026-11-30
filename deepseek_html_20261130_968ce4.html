@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Homes Around the World</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { 
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif; 
+    background: #05050f; 
+    overflow: hidden; 
+    height: 100vh; 
+    height: 100dvh;
+    width: 100vw; 
+    position: fixed;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #globe-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #globe-container:active { cursor: grabbing; }
+
+  /* ====================== Info Panel ====================== */
+  #info-panel {
+    position: absolute; top: 20px; left: 20px; width: 400px;
+    max-width: calc(100vw - 40px); max-height: 90vh; overflow-y: auto;
+    background: rgba(12, 18, 38, 0.97); backdrop-filter: blur(14px);
+    border: 1px solid rgba(100, 180, 255, 0.35); border-radius: 18px;
+    padding: 0; color: #e8f0ff; box-shadow: 0 10px 50px rgba(0, 90, 220, 0.4);
+    transform: translateX(-500px);
+    opacity: 0;
+    transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s ease;
+    z-index: 100;
+    pointer-events: none;
+  }
+  #info-panel.show { transform: translateX(0); opacity: 1; pointer-events: auto; }
+
+  .img-container { position: relative; width: 100%; height: 220px; border-radius: 18px 18px 0 0; overflow: hidden; background: #1a2a4a; flex-shrink: 0; }
+  .img-container .panel-img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity 0.3s; }
+  .img-container .loader {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 30px; height: 30px; border: 3px solid rgba(255,255,255,0.2);
+    border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite;
+    display: none;
+  }
+  @keyframes spin { to { transform: translate(-50%,-50%) rotate(360deg); } }
+
+  .img-container .flag-badge {
+    position: absolute; top: 12px; right: 12px;
+    width: 50px; height: 34px;
+    background: #fff; border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    border: 2px solid rgba(255,255,255,0.9);
+    overflow: hidden; z-index: 3;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .img-container .flag-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .panel-body { padding: 20px 22px 22px; }
+  #info-panel h2 { font-size: 1.35em; margin-bottom: 4px; color: #7dd3fc; line-height: 1.3; }
+  .subtitle { font-size: 0.9em; color: #cbd5e1; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(100,180,255,0.2); display: flex; align-items: center; gap: 8px; }
+  .subtitle .flag-inline { display: inline-block; width: 24px; height: 16px; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.3); flex-shrink: 0; }
+  .subtitle .flag-inline img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .text { font-size: 1.05em; line-height: 1.8; color: #cbd5e1; margin-bottom: 16px; }
+  .text strong { color: #fbbf24; }
+  .tag { display: inline-block; background: rgba(251, 191, 36, 0.15); color: #fbbf24; padding: 4px 12px; border-radius: 20px; font-size: 0.8em; margin: 3px; }
+
+  #close-btn {
+    position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,0.55);
+    border: none; color: #fff; width: 32px; height: 32px; border-radius: 50%;
+    cursor: pointer; font-size: 16px; transition: 0.2s; backdrop-filter: blur(4px); z-index: 4;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #close-btn:hover { background: rgba(255,0,0,0.7); }
+
+  /* ====================== Header ====================== */
+  #header { 
+    position: absolute; 
+    top: calc(20px + env(safe-area-inset-top, 0px)); 
+    right: 20px; 
+    color: #e8f0ff; 
+    text-align: right; 
+    z-index: 50; 
+    pointer-events: none; 
+  }
+  #header h1 { font-size: 1.15em; font-weight: 700; color: #7dd3fc; letter-spacing: 1px; }
+  #header p { font-size: 0.75em; color: #64748b; margin-top: 4px; }
+
+  /* ====================== Hint ====================== */
+  #hint {
+    position: absolute; 
+    bottom: calc(25px + env(safe-area-inset-bottom, 0px)); 
+    left: 50%; 
+    transform: translateX(-50%);
+    background: rgba(12, 18, 38, 0.9); border: 1px solid rgba(100,180,255,0.3);
+    color: #94a3b8; padding: 10px 24px; border-radius: 30px; font-size: 0.9em;
+    z-index: 50; transition: opacity 0.5s; white-space: nowrap;
+  }
+  #hint.hide { opacity: 0; pointer-events: none; }
+
+  /* ====================== Loading ====================== */
+  #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); color: #7dd3fc; font-size: 1.1em; z-index: 200; text-align: center; }
+  #loading .spinner { width: 50px; height: 50px; border: 3px solid rgba(100,180,255,0.2); border-top-color: #7dd3fc; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px; }
+
+  /* ====================== Menu Button (Top Left) ====================== */
+  #menu-btn {
+    position: absolute; 
+    top: calc(20px + env(safe-area-inset-top, 0px)); 
+    left: 20px; 
+    z-index: 150;
+    width: 46px; height: 46px; border-radius: 12px;
+    background: rgba(100, 180, 255, 0.2); border: 1px solid rgba(100,180,255,0.4);
+    color: #7dd3fc; font-size: 20px; cursor: pointer;
+    backdrop-filter: blur(10px); transition: 0.2s;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  #menu-btn:hover { background: rgba(125, 211, 252, 0.35); }
+  #menu-btn.active { background: rgba(125, 211, 252, 0.5); }
+
+  /* ====================== Country List (Slide from Left) ====================== */
+  #country-list {
+    position: absolute; 
+    top: 0; 
+    left: 0; 
+    bottom: 0;
+    width: 260px; 
+    max-width: 80vw;
+    background: rgba(12, 18, 38, 0.98);
+    backdrop-filter: blur(14px);
+    border-right: 1px solid rgba(100,180,255,0.3);
+    padding: calc(70px + env(safe-area-inset-top, 0px)) 14px calc(20px + env(safe-area-inset-bottom, 0px));
+    z-index: 140; 
+    overflow-y: auto;
+    transform: translateX(-100%);
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 5px 0 30px rgba(0,0,0,0.6);
+    -webkit-overflow-scrolling: touch;
+  }
+  #country-list.open { transform: translateX(0); }
+  #country-list h3 { color: #7dd3fc; font-size: 0.85em; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1.5px; padding-left: 4px; }
+  .country-btn {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; background: rgba(100,180,255,0.1);
+    border: 1px solid rgba(100,180,255,0.2); color: #cbd5e1; padding: 9px 12px;
+    border-radius: 8px; margin-bottom: 6px; cursor: pointer; font-size: 0.85em;
+    text-align: left; transition: 0.2s;
+  }
+  .country-btn:hover { background: rgba(125, 211, 252, 0.25); color: #fff; border-color: #7dd3fc; }
+  .country-btn img.flag-mini { width: 22px; height: 15px; border-radius: 2px; object-fit: cover; border: 1px solid rgba(255,255,255,0.3); flex-shrink: 0; }
+
+  #overlay {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.5);
+    z-index: 130; opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  #overlay.show { opacity: 1; pointer-events: auto; }
+
+  /* ====================== Mobile Styles ====================== */
+  @media (max-width: 600px) {
+    #info-panel {
+      top: auto; left: 0; right: 0; 
+      bottom: 0;
+      width: 100%; max-width: 100%; max-height: 55vh;
+      border-radius: 22px 22px 0 0;
+      border-left: none; border-right: none; border-bottom: none;
+      transform: translateY(100%);
+      opacity: 1;
+      padding-bottom: calc(15px + env(safe-area-inset-bottom, 0px)); /* 🔥 رفع عن زرار الهوم */
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.6);
+    }
+    #info-panel.show { transform: translateY(0); opacity: 1; }
+    #info-panel::before {
+      content: ''; display: block; width: 40px; height: 4px;
+      background: rgba(255,255,255,0.3); border-radius: 2px;
+      margin: 8px auto;
+    }
+
+    .img-container { height: 160px; border-radius: 0; }
+    .img-container .flag-badge { width: 40px; height: 28px; top: 10px; right: 10px; }
+    .panel-body { padding: 14px 18px 18px; }
+    #info-panel h2 { font-size: 1.15em; }
+    .subtitle { font-size: 0.8em; margin-bottom: 10px; padding-bottom: 8px; }
+    .text { font-size: 0.92em; line-height: 1.7; margin-bottom: 10px; }
+    .tag { font-size: 0.72em; padding: 3px 10px; }
+    #close-btn { top: 10px; left: 10px; width: 30px; height: 30px; font-size: 14px; }
+
+    #header { 
+      top: calc(16px + env(safe-area-inset-top, 0px)); 
+      right: 16px; 
+    }
+    #header h1 { font-size: 0.85em; }
+    #header p { font-size: 0.6em; }
+
+    #hint { 
+      font-size: 0.7em; 
+      padding: 7px 14px; 
+      bottom: calc(15px + env(safe-area-inset-bottom, 0px)); /* 🔥 رفع عن زرار الهوم */
+      max-width: 92vw; 
+      white-space: normal; 
+      text-align: center; 
+      line-height: 1.4; 
+    }
+
+    #loading { font-size: 0.9em; }
+
+    #menu-btn { 
+      width: 42px; height: 42px; font-size: 18px; 
+      top: calc(14px + env(safe-area-inset-top, 0px)); 
+      left: 14px; 
+    }
+
+    #country-list { 
+      width: 260px; 
+      padding-top: calc(62px + env(safe-area-inset-top, 0px)); 
+      padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    }
+    .country-btn { font-size: 0.82em; padding: 8px 10px; }
+  }
+
+  @media (max-width: 380px) {
+    #info-panel { max-height: 60vh; }
+    .img-container { height: 140px; }
+    #header h1 { font-size: 0.75em; }
+    #hint { font-size: 0.65em; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spinner"></div>Loading globe...</div>
+<div id="globe-container"></div>
+
+<div id="header">
+  <h1>🌍 Homes Around the World</h1>
+  <p>Drag to rotate • Scroll to zoom</p>
+</div>
+
+<div id="hint">🖱️ Drag to rotate • Click any marker 🟡</div>
+
+<div id="info-panel">
+  <button id="close-btn" onclick="closePanel()">✕</button>
+  <div class="img-container">
+    <img id="panel-img" class="panel-img" src="" alt="">
+    <div id="img-loader" class="loader"></div>
+    <div class="flag-badge">
+      <img id="flag-badge-img" src="" alt="flag">
+    </div>
+  </div>
+  <div class="panel-body">
+    <h2 id="panel-title"></h2>
+    <div class="subtitle" id="panel-subtitle"></div>
+    <div class="text" id="panel-text"></div>
+    <div id="panel-tags"></div>
+  </div>
+</div>
+
+<button id="menu-btn" onclick="toggleMenu()">☰</button>
+<div id="overlay" onclick="closeMenu()"></div>
+
+<div id="country-list">
+  <h3>Homes</h3>
+  <button class="country-btn" onclick="goToLocation('egypt-new')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/eg.png" alt="eg"> New Houses - Egypt
+  </button>
+  <button class="country-btn" onclick="goToLocation('egypt-old')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/eg.png" alt="eg"> Old Houses - Egypt
+  </button>
+  <button class="country-btn" onclick="goToLocation('uk-terrace')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/gb.png" alt="gb"> Terraced Houses
+  </button>
+  <button class="country-btn" onclick="goToLocation('uk-cottage')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/gb.png" alt="gb"> Old Cottage
+  </button>
+  <button class="country-btn" onclick="goToLocation('qatar-new')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/qa.png" alt="qa"> New Big House
+  </button>
+  <button class="country-btn" onclick="goToLocation('uae-apartment')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/ae.png" alt="ae"> Apartment Building
+  </button>
+  <button class="country-btn" onclick="goToLocation('usa-houseboat')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/us.png" alt="us"> Houseboat
+  </button>
+  <button class="country-btn" onclick="goToLocation('iceland-house')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/is.png" alt="is"> House in Iceland
+  </button>
+  <button class="country-btn" onclick="goToLocation('spain-cave')">
+    <img class="flag-mini" src="https://flagcdn.com/w40/es.png" alt="es"> Cave House
+  </button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ======================= DATA =======================
+const locations = [
+  { id: 'egypt-new', name: 'New Houses in Egypt', country: 'Egypt', flagCode: 'eg', lat: 30.05, lng: 31.35, img: 'https://talaatmoustafa.com/wp-content/uploads/2023/11/Privado-Community-1-scaled.webp', text: 'Egypt has some <strong>very new houses</strong>.', tags: ['New', 'Modern', 'Egypt'] },
+  { id: 'egypt-old', name: 'Old Houses in Egypt', country: 'Egypt', flagCode: 'eg', lat: 26.82, lng: 30.80, img: 'https://aqarmap.com.eg/ar/advice/wp-content/uploads/2020/02/%D8%A3%D8%A8%D8%B1%D8%B2-%D8%A7%D9%84%D8%A3%D8%AD%D9%8A%D8%A7%D8%A1-%D8%A7%D9%84%D8%AA%D8%A7%D8%B1%D9%8A%D8%AE%D9%8A%D8%A9-%D9%81%D9%8A-%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9-%D8%A7%D9%84%D8%BA%D9%88%D8%B1%D9%8A%D8%A9.jpg', text: 'Egypt has some <strong>very old houses</strong>.', tags: ['Old', 'Traditional', 'Egypt'] },
+  { id: 'uk-terrace', name: 'Terraced Houses', country: 'United Kingdom', flagCode: 'gb', lat: 53.48, lng: -2.24, img: 'https://upload.wikimedia.org/wikipedia/commons/b/b6/Terrace_houses_in_Lloyd_Street_South%2C_Moss_Side%2C_Manchester_-_panoramio.jpg', text: 'In the UK, some people live in <strong>terraced houses</strong>.', tags: ['Terraced', 'Row Houses', 'UK'] },
+  { id: 'uk-cottage', name: 'A Cottage in the UK', country: 'United Kingdom', flagCode: 'gb', lat: 54.20, lng: -2.80, img: 'https://images.unsplash.com/photo-1510798831971-661eb04b3739?w=800&q=80&auto=format&fit=crop', text: 'This is a <strong>cottage</strong> in the UK. It is <strong>old</strong>.', tags: ['Cottage', 'Old', 'UK'] },
+  { id: 'qatar-new', name: 'A New House', country: 'Qatar', flagCode: 'qa', lat: 25.28, lng: 51.53, img: 'https://img.jamesedition.com/listing_images/2024/11/27/10/07/45/526caea6-7094-403c-8cc2-7281bd098265/je/1040x620xc.jpg', text: 'This is a <strong>new house</strong>. It is <strong>big</strong>.', tags: ['New', 'Big', 'House'] },
+  { id: 'uae-apartment', name: 'An Apartment Building', country: 'Dubai, UAE', flagCode: 'ae', lat: 25.20, lng: 55.27, img: 'https://storage.dxboffplan.com/files/2022/06/1-Residences-at-Wasl1-in-Dubai-UAE.jpg?format=webp&quality=75', text: 'This is an <strong>apartment building</strong>. It is <strong>new</strong>.', tags: ['Apartment', 'New', 'Building'] },
+  { id: 'usa-houseboat', name: 'A Houseboat', country: 'San Francisco, USA', flagCode: 'us', lat: 37.80, lng: -122.42, img: 'https://media.vrbo.com/lodging/75000000/74620000/74614400/74614383/9db1b2d3.jpg?impolicy=resizecrop&rw=1200&ra=fit', text: 'Some homes are unusual. This is a <strong>houseboat</strong> in San Francisco, USA.', tags: ['Unusual', 'Houseboat', 'Water'] },
+  { id: 'iceland-house', name: 'A House in Iceland', country: 'Iceland', flagCode: 'is', lat: 64.96, lng: -19.02, img: 'https://passportandbaggage.com/wp-content/uploads/2022/06/Sod-Houses-6.jpg', text: 'This is a house in <strong>Iceland</strong>. Iceland is <strong>cold</strong>. The house is <strong>warm</strong>!', tags: ['Cold', 'Warm', 'Iceland'] },
+  { id: 'spain-cave', name: 'A House in a Cave', country: 'Spain', flagCode: 'es', lat: 37.30, lng: -3.60, img: 'https://europe.stripes.com/incoming/ow3vfe-adobestock_442715558.jpeg/alternates/LANDSCAPE_910/AdobeStock_442715558.jpeg', text: 'This house is in <strong>Spain</strong>. It is in a <strong>cave</strong>.', tags: ['Cave', 'Spain', 'Unusual'] }
+];
+
+locations.forEach(loc => { const img = new Image(); img.src = loc.img; });
+
+// ======================= THREE.JS SETUP =======================
+const container = document.getElementById('globe-container');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.z = 3.2;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(5, 3, 5);
+scene.add(dirLight);
+const backLight = new THREE.DirectionalLight(0x4488ff, 0.35);
+backLight.position.set(-5, -3, -5);
+scene.add(backLight);
+
+const globeGroup = new THREE.Group();
+scene.add(globeGroup);
+
+const textureLoader = new THREE.TextureLoader();
+const earthTexture = textureLoader.load(
+  'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg',
+  () => { document.getElementById('loading').style.display = 'none'; },
+  undefined,
+  () => { document.getElementById('loading').style.display = 'none'; }
+);
+
+const globeMaterial = new THREE.MeshPhongMaterial({ map: earthTexture, shininess: 15, specular: new THREE.Color(0x333333) });
+const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 64), globeMaterial);
+globeGroup.add(globe);
+
+globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.02, 64, 64), new THREE.MeshPhongMaterial({ color: 0x3399ff, transparent: true, opacity: 0.15, side: THREE.BackSide })));
+globeGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.08, 32, 32), new THREE.MeshBasicMaterial({ color: 0x2266cc, transparent: true, opacity: 0.06, side: THREE.BackSide })));
+
+// Stars
+const starsGeometry = new THREE.BufferGeometry();
+const starCount = 2500;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount * 3; i += 3) {
+  const r = 30 + Math.random() * 40, theta = Math.random() * Math.PI * 2, phi = Math.acos(2 * Math.random() - 1);
+  starPositions[i] = r * Math.sin(phi) * Math.cos(theta);
+  starPositions[i+1] = r * Math.sin(phi) * Math.sin(theta);
+  starPositions[i+2] = r * Math.cos(phi);
+}
+starsGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+scene.add(new THREE.Points(starsGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 0.1, transparent: true, opacity: 0.8 })));
+
+// ======================= MARKERS =======================
+const markers = [];
+const markerGroup = new THREE.Group();
+globeGroup.add(markerGroup);
+
+function latLngToVector3(lat, lng, radius) {
+  const phi = (90 - lat) * (Math.PI / 180), theta = (lng + 180) * (Math.PI / 180);
+  return new THREE.Vector3(-radius * Math.sin(phi) * Math.cos(theta), radius * Math.cos(phi), radius * Math.sin(phi) * Math.sin(theta));
+}
+
+locations.forEach(loc => {
+  const pos = latLngToVector3(loc.lat, loc.lng, 1.005);
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+  marker.position.copy(pos); marker.userData = loc; markerGroup.add(marker);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.04, 32), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.4, side: THREE.DoubleSide }));
+  ring.position.copy(pos); ring.lookAt(0, 0, 0); ring.userData = loc; markerGroup.add(ring);
+  markers.push({ mesh: marker, ring: ring, data: loc });
+});
+
+// ======================= CONTROLS & STATE =======================
+let isDragging = false, previousMouse = { x: 0, y: 0 }, rotationVelocity = { x: 0, y: 0 };
+let targetRotation = { x: 0, y: 0 }, currentRotation = { x: 0, y: 0 };
+let targetZoom = 3.2, currentZoom = 3.2;
+let autoRotate = true;
+let isAnimatingToTarget = false;
+let hasSelectedBefore = false;
+
+const ZOOM_OUT_TARGET = 4.2;
+const ZOOM_IN_TARGET  = 1.5;
+const ZOOM_OUT_DURATION = 600;
+const ROTATE_DURATION   = 1000;
+const ZOOM_IN_DURATION  = 900;
+
+let animPhase = 'idle';
+let animTimer = 0;
+let animTargetRotation = { x: 0, y: 0 };
+let animStartRotation = { x: 0, y: 0 };
+let animStartZoom = 3.2;
+let animPendingLoc = null;
+
+// ======= Mouse =======
+container.addEventListener('mousedown', (e) => {
+  isDragging = true; autoRotate = false; isAnimatingToTarget = false;
+  if (animPhase !== 'idle') animPhase = 'idle';
+  previousMouse = { x: e.clientX, y: e.clientY }; hideHint();
+});
+window.addEventListener('mousemove', (e) => {
+  if (!isDragging) return;
+  const dx = e.clientX - previousMouse.x, dy = e.clientY - previousMouse.y;
+  targetRotation.y += dx * 0.005; targetRotation.x += dy * 0.005;
+  targetRotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, targetRotation.x));
+  rotationVelocity.y = dx * 0.005; rotationVelocity.x = dy * 0.005;
+  previousMouse = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mouseup', () => { isDragging = false; });
+
+container.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (animPhase !== 'idle') return;
+  targetZoom += e.deltaY * 0.002;
+  targetZoom = Math.max(1.6, Math.min(6, targetZoom)); hideHint();
+}, { passive: false });
+
+// ======= Touch =======
+let touchStart = null;
+let lastTouchDistance = 0;
+
+container.addEventListener('touchstart', (e) => {
+  hideHint();
+
+  if (e.touches.length === 1) {
+    isDragging = true; autoRotate = false; isAnimatingToTarget = false;
+    if (animPhase !== 'idle') animPhase = 'idle';
+    touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  } else if (e.touches.length === 2) {
+    isDragging = false;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    lastTouchDistance = Math.hypot(dx, dy);
+  }
+}, { passive: false });
+
+container.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+
+  if (e.touches.length === 1 && touchStart) {
+    const dx = e.touches[0].clientX - touchStart.x;
+    const dy = e.touches[0].clientY - touchStart.y;
+    targetRotation.y += dx * 0.005;
+    targetRotation.x += dy * 0.005;
+    targetRotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, targetRotation.x));
+    touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  } else if (e.touches.length === 2 && lastTouchDistance > 0) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const distance = Math.hypot(dx, dy);
+    const delta = distance - lastTouchDistance;
+    targetZoom -= delta * 0.005;
+    targetZoom = Math.max(1.6, Math.min(6, targetZoom));
+    lastTouchDistance = distance;
+  }
+}, { passive: false });
+
+container.addEventListener('touchend', (e) => {
+  if (e.touches.length === 0) {
+    isDragging = false;
+    touchStart = null;
+    lastTouchDistance = 0;
+  } else if (e.touches.length === 1) {
+    touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    isDragging = true;
+  }
+});
+
+// ======= Click / Tap =======
+const raycaster = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let clickStart = null;
+renderer.domElement.addEventListener('mousedown', (e) => { clickStart = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('click', (e) => {
+  if (clickStart) { const dist = Math.hypot(e.clientX - clickStart.x, e.clientY - clickStart.y); if (dist > 6) return; }
+  if (animPhase !== 'idle') return;
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1; mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const allMarkers = markers.flatMap(m => [m.mesh, m.ring]);
+  const intersects = raycaster.intersectObjects(allMarkers);
+  if (intersects.length > 0) {
+    const obj = intersects[0].object;
+    if (obj.userData && obj.userData.name) selectLocation(obj.userData);
+  }
+});
+
+// ======================= SELECT LOCATION =======================
+function selectLocation(loc) {
+  autoRotate = false;
+  isAnimatingToTarget = true;
+  hideHint();
+  closeMenu();
+
+  document.getElementById('info-panel').classList.remove('show');
+
+  const targetPos = latLngToVector3(loc.lat, loc.lng, 1);
+  const a = Math.atan2(-targetPos.x, targetPos.z);
+  const pz2 = -targetPos.x * Math.sin(a) + targetPos.z * Math.cos(a);
+  const b = Math.atan2(targetPos.y, pz2);
+
+  let targetY = a;
+  let diff = targetY - currentRotation.y;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  targetY = currentRotation.y + diff;
+
+  animTargetRotation = { x: b, y: targetY };
+  animPendingLoc = loc;
+  animStartRotation = { x: currentRotation.x, y: currentRotation.y };
+  animStartZoom = currentZoom;
+  animTimer = 0;
+
+  if (!hasSelectedBefore) {
+    animPhase = 'rotate';
+    hasSelectedBefore = true;
+  } else {
+    animPhase = 'zoomOut';
+  }
+
+  const imgPreload = new Image();
+  imgPreload.src = loc.img;
+
+  const marker = markers.find(m => m.data.id === loc.id);
+  if (marker) {
+    marker.mesh.material.color.set(0xff4444); marker.ring.material.color.set(0xff4444);
+    setTimeout(() => { marker.mesh.material.color.set(0xfbbf24); marker.ring.material.color.set(0xfbbf24); }, 3000);
+  }
+}
+
+function updatePanelUI(loc) {
+  const imgEl = document.getElementById('panel-img');
+  const loader = document.getElementById('img-loader');
+  const flagBadgeImg = document.getElementById('flag-badge-img');
+  loader.style.display = 'block';
+  imgEl.style.opacity = '0.5';
+  imgEl.onerror = function() {
+    this.src = 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?w=800&q=80&auto=format&fit=crop';
+    loader.style.display = 'none'; this.style.opacity = '1';
+  };
+  imgEl.onload = function() { loader.style.display = 'none'; this.style.opacity = '1'; };
+  imgEl.src = loc.img; imgEl.alt = loc.name;
+  flagBadgeImg.src = `https://flagcdn.com/w80/${loc.flagCode}.png`;
+  flagBadgeImg.alt = loc.country + ' flag';
+  document.getElementById('panel-title').textContent = loc.name;
+  document.getElementById('panel-subtitle').innerHTML = `
+    <span class="flag-inline"><img src="https://flagcdn.com/w40/${loc.flagCode}.png" alt="${loc.flagCode}"></span>
+    ${loc.country}
+  `;
+  document.getElementById('panel-text').innerHTML = loc.text;
+  document.getElementById('panel-tags').innerHTML = loc.tags.map(t => `<span class="tag">${t}</span>`).join('');
+  document.getElementById('info-panel').classList.add('show');
+}
+
+function closePanel() { document.getElementById('info-panel').classList.remove('show'); }
+function goToLocation(id) { const loc = locations.find(l => l.id === id); if (loc) selectLocation(loc); }
+
+let hintHidden = false;
+function hideHint() { if (!hintHidden) { hintHidden = true; document.getElementById('hint').classList.add('hide'); } }
+
+// ======= Menu toggle =======
+function toggleMenu() {
+  const list = document.getElementById('country-list');
+  const overlay = document.getElementById('overlay');
+  const btn = document.getElementById('menu-btn');
+  list.classList.toggle('open');
+  overlay.classList.toggle('show', list.classList.contains('open'));
+  btn.classList.toggle('active', list.classList.contains('open'));
+}
+function closeMenu() {
+  document.getElementById('country-list').classList.remove('open');
+  document.getElementById('overlay').classList.remove('show');
+  document.getElementById('menu-btn').classList.remove('active');
+}
+
+// ======================= EASING =======================
+function easeInOutCubic(t) { return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; }
+
+// ======================= ANIMATION LOOP =======================
+let lastTime = performance.now();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const dt = Math.min(now - lastTime, 50);
+  lastTime = now;
+
+  if (animPhase !== 'idle') {
+    animTimer += dt;
+
+    if (animPhase === 'zoomOut') {
+      const t = Math.min(animTimer / ZOOM_OUT_DURATION, 1);
+      const eased = easeInOutCubic(t);
+      targetZoom = animStartZoom + (ZOOM_OUT_TARGET - animStartZoom) * eased;
+      if (t >= 1) {
+        animPhase = 'rotate';
+        animTimer = 0;
+        animStartRotation = { x: currentRotation.x, y: currentRotation.y };
+      }
+    } else if (animPhase === 'rotate') {
+      const t = Math.min(animTimer / ROTATE_DURATION, 1);
+      const eased = easeInOutCubic(t);
+      targetRotation.x = animStartRotation.x + (animTargetRotation.x - animStartRotation.x) * eased;
+      targetRotation.y = animStartRotation.y + (animTargetRotation.y - animStartRotation.y) * eased;
+      if (t >= 1) {
+        animPhase = 'zoomIn';
+        animTimer = 0;
+        targetRotation.x = animTargetRotation.x;
+        targetRotation.y = animTargetRotation.y;
+        animStartZoom = currentZoom;
+      }
+    } else if (animPhase === 'zoomIn') {
+      const t = Math.min(animTimer / ZOOM_IN_DURATION, 1);
+      const eased = easeInOutCubic(t);
+      targetZoom = animStartZoom + (ZOOM_IN_TARGET - animStartZoom) * eased;
+      if (t >= 1) {
+        animPhase = 'idle';
+        isAnimatingToTarget = false;
+        if (animPendingLoc) {
+          updatePanelUI(animPendingLoc);
+        }
+      }
+    }
+  }
+
+  if (!isDragging && animPhase === 'idle') {
+    if (autoRotate) targetRotation.y += 0.0015;
+    targetRotation.y += rotationVelocity.y;
+    targetRotation.x += rotationVelocity.x;
+    rotationVelocity.y *= 0.94;
+    rotationVelocity.x *= 0.94;
+    targetRotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, targetRotation.x));
+  }
+
+  currentRotation.x += (targetRotation.x - currentRotation.x) * 0.1;
+  currentRotation.y += (targetRotation.y - currentRotation.y) * 0.1;
+
+  globeGroup.rotation.x = currentRotation.x;
+  globeGroup.rotation.y = currentRotation.y;
+
+  currentZoom += (targetZoom - currentZoom) * (animPhase === 'idle' ? 0.06 : 0.12);
+  camera.position.z = currentZoom;
+
+  const time = now * 0.001;
+  markers.forEach((m, i) => {
+    const scale = 1 + Math.sin(time * 2 + i) * 0.15;
+    m.ring.scale.set(scale, scale, 1);
+    m.ring.material.opacity = 0.3 + Math.sin(time * 2 + i) * 0.15;
+  });
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+setTimeout(hideHint, 10000);
+</script>
+</body>
+</html>
